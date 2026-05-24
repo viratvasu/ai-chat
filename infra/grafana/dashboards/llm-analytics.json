@@ -1,0 +1,168 @@
+{
+  "uid": "llm-analytics",
+  "title": "LLM Analytics — Historical (Postgres)",
+  "tags": ["ai-chat", "llm", "analytics"],
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "timezone": "browser",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Total requests",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT count(*) AS value FROM inference_logs WHERE created_at >= $__timeFrom() AND created_at < $__timeTo()",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "short" } }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Total cost (USD)",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT COALESCE(SUM((metadata->>'cost_usd')::float8), 0) AS value FROM inference_logs WHERE created_at >= $__timeFrom() AND created_at < $__timeTo()",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "currencyUSD", "decimals": 4 } }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Total tokens",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT COALESCE(SUM(total_tokens), 0) AS value FROM inference_logs WHERE created_at >= $__timeFrom() AND created_at < $__timeTo()",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "short" } }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Errors",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT count(*) AS value FROM inference_logs WHERE status='error' AND created_at >= $__timeFrom() AND created_at < $__timeTo()",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red", "value": 1 }
+          ]}
+        }
+      },
+      "options": { "colorMode": "background" }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Truncated outputs",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT count(*) AS value FROM inference_logs WHERE (metadata->>'output_truncated')::boolean IS TRUE AND created_at >= $__timeFrom() AND created_at < $__timeTo()",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Cancelled",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT count(*) AS value FROM inference_logs WHERE status='cancelled' AND created_at >= $__timeFrom() AND created_at < $__timeTo()",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Per-model summary",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT model, count(*) AS requests, ROUND(avg(latency_ms)::numeric, 0) AS avg_latency_ms, ROUND((percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms))::numeric, 0) AS p95_latency_ms, SUM(total_tokens) AS tokens, ROUND(SUM(COALESCE((metadata->>'cost_usd')::float8, 0))::numeric, 6) AS cost_usd FROM inference_logs WHERE created_at >= $__timeFrom() AND created_at < $__timeTo() GROUP BY model ORDER BY requests DESC",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "auto" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "cost_usd" }, "properties": [{ "id": "unit", "value": "currencyUSD" }] },
+          { "matcher": { "id": "byName", "options": "avg_latency_ms" }, "properties": [{ "id": "unit", "value": "ms" }] },
+          { "matcher": { "id": "byName", "options": "p95_latency_ms" }, "properties": [{ "id": "unit", "value": "ms" }] }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "type": "piechart",
+      "title": "Requests by provider",
+      "gridPos": { "h": 9, "w": 6, "x": 12, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT provider AS metric, count(*) AS value FROM inference_logs WHERE created_at >= $__timeFrom() AND created_at < $__timeTo() GROUP BY provider",
+        "format": "table", "refId": "A"
+      }],
+      "options": { "legend": { "showLegend": true, "placement": "right" } }
+    },
+    {
+      "id": 9,
+      "type": "piechart",
+      "title": "Status breakdown",
+      "gridPos": { "h": 9, "w": 6, "x": 18, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT status AS metric, count(*) AS value FROM inference_logs WHERE created_at >= $__timeFrom() AND created_at < $__timeTo() GROUP BY status",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Cost / hour (USD)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT date_trunc('hour', created_at) AS time, model, SUM(COALESCE((metadata->>'cost_usd')::float8, 0)) AS cost FROM inference_logs WHERE created_at >= $__timeFrom() AND created_at < $__timeTo() GROUP BY 1, 2 ORDER BY 1",
+        "format": "time_series", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "currencyUSD" } }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Avg latency / 5m by model",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT date_trunc('minute', created_at) - (EXTRACT(MINUTE FROM created_at)::int %% 5) * INTERVAL '1 minute' AS time, model, avg(latency_ms) AS latency_ms FROM inference_logs WHERE created_at >= $__timeFrom() AND created_at < $__timeTo() GROUP BY 1, 2 ORDER BY 1",
+        "format": "time_series", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "ms" } }
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Recent errors",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 21 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [{
+        "rawSql": "SELECT created_at, model, provider, error_type, error_message, latency_ms, user_id FROM inference_logs WHERE status='error' AND created_at >= $__timeFrom() AND created_at < $__timeTo() ORDER BY created_at DESC LIMIT 50",
+        "format": "table", "refId": "A"
+      }]
+    }
+  ]
+}
